@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Card, CardContent } from '../ui/card';
 import { ArrowUpDown, CreditCard, Check, ArrowRight } from 'lucide-react';
 import { useToast } from '../ui/notification-system';
+import { DAILY_LIMIT, exceedsDailyLimit, formatUSD } from '../../lib/transfer-rules';
 
 interface TransferDialogProps {
   open: boolean;
@@ -52,6 +53,11 @@ export function TransferDialog({ open, onOpenChange }: TransferDialogProps) {
     const transferAmount = parseFloat(amount);
     if (fromAccountData && transferAmount > fromAccountData.balance) {
       toast.error('Insufficient Funds', 'Insufficient funds in source account');
+      return;
+    }
+
+    if (exceedsDailyLimit(transferAmount)) {
+      toast.error('Daily Limit Exceeded', `Transfers are limited to ${formatUSD(DAILY_LIMIT)} per day`);
       return;
     }
 

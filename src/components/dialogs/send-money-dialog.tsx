@@ -5,8 +5,9 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Textarea } from '../ui/textarea';
-import { Send, User, CreditCard, Check } from 'lucide-react';
+import { Send, User, CreditCard, Check, Zap, Clock, Info } from 'lucide-react';
 import { useToast } from '../ui/notification-system';
+import { DAILY_LIMIT, TransferSpeed, exceedsDailyLimit, feeFor, formatUSD } from '../../lib/transfer-rules';
 
 interface SendMoneyDialogProps {
   open: boolean;
@@ -21,6 +22,11 @@ export function SendMoneyDialog({ open, onOpenChange }: SendMoneyDialogProps) {
   const [fromAccount, setFromAccount] = useState('');
   const [memo, setMemo] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [speed, setSpeed] = useState<TransferSpeed>('standard');
+
+  const numericAmount = parseFloat(amount) || 0;
+  const fee = feeFor(numericAmount, speed);
+  const overLimit = exceedsDailyLimit(numericAmount);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,12 +35,20 @@ export function SendMoneyDialog({ open, onOpenChange }: SendMoneyDialogProps) {
       return;
     }
 
+    if (overLimit) {
+      return;
+    }
+
     setIsLoading(true);
     
     // Simulate API call
     await new Promise(resolve => setTimeout(resolve, 1500));
     
-    toast.success('Transfer Complete', `${amount} sent successfully to ${recipient}!`);
+    if (speed === 'instant') {
+      toast.success('Transfer Complete', `${amount} sent instantly to ${recipient}! Fee: ${formatUSD(fee)}`);
+    } else {
+      toast.success('Transfer Complete', `${amount} sent successfully to ${recipient}!`);
+    }
     
     // Reset form
     setAmount('');
@@ -42,13 +56,14 @@ export function SendMoneyDialog({ open, onOpenChange }: SendMoneyDialogProps) {
     setRecipientType('email');
     setFromAccount('');
     setMemo('');
+    setSpeed('standard');
     setIsLoading(false);
     onOpenChange(false);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-[425px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Send className="w-5 h-5" />
@@ -71,8 +86,65 @@ export function SendMoneyDialog({ open, onOpenChange }: SendMoneyDialogProps) {
                 onChange={(e) => setAmount(e.target.value)}
                 required
               />
+              {overLimit && (
+                <p className="text-xs" style={{ color: '#fca5a5' }}>
+                  Exceeds daily limit of {formatUSD(DAILY_LIMIT)}
+                </p>
+              )}
             </div>
-            
+
+            <div className="grid gap-2">
+              <span className="text-sm font-medium">Transfer Speed</span>
+              <div className="grid grid-cols-2 gap-2">
+                <div
+                  onClick={() => setSpeed('standard')}
+                  data-testid="speed-standard"
+                  className={`rounded-lg border p-3 cursor-pointer ${speed === 'standard' ? 'bg-slate-50' : 'border-slate-200'}`}
+                  style={speed === 'standard' ? { borderColor: '#0f172a' } : undefined}
+                >
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <Clock className="w-4 h-4" />
+                    Standard
+                  </div>
+                  <div className="text-xs text-slate-400 mt-1">Free · 1–3 business days</div>
+                </div>
+                <div
+                  onClick={() => setSpeed('instant')}
+                  data-testid="speed-instant"
+                  className={`rounded-lg border p-3 cursor-pointer ${speed === 'instant' ? 'bg-slate-50' : 'border-slate-200'}`}
+                  style={speed === 'instant' ? { borderColor: '#0f172a' } : undefined}
+                >
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <Zap className="w-4 h-4" />
+                    Instant
+                  </div>
+                  <div className="text-xs text-slate-400 mt-1">1.5% fee · Arrives in minutes</div>
+                </div>
+              </div>
+            </div>
+
+            {numericAmount > 0 && (
+              <div className="rounded-lg bg-slate-50 p-3 text-sm space-y-1">
+                <div className="flex justify-between">
+                  <span>Amount</span>
+                  <span data-testid="send-amount">{formatUSD(numericAmount)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="flex items-center gap-1">
+                    Instant fee
+                    <button type="button" className="text-slate-400" onClick={() => toast.info('Instant fee', '1.5% of the amount, minimum $0.25, maximum $15.00')}>
+                      <Info className="w-3 h-3" />
+                    </button>
+                  </span>
+                  <span data-testid="send-fee">{formatUSD(fee)}</span>
+                </div>
+                <div className="flex justify-between font-semibold border-t pt-1">
+                  <span>Total debit</span>
+                  <span data-testid="send-total">{formatUSD(numericAmount + fee)}</span>
+                </div>
+              </div>
+            )}
+
             <div className="grid gap-2">
               <Label htmlFor="from-account">From Account</Label>
               <Select value={fromAccount} onValueChange={setFromAccount}>
@@ -163,7 +235,7 @@ export function SendMoneyDialog({ open, onOpenChange }: SendMoneyDialogProps) {
               ) : (
                 <>
                   <Check className="w-4 h-4 mr-2" />
-                  Send Money
+                  Review &amp; Send
                 </>
               )}
             </Button>
